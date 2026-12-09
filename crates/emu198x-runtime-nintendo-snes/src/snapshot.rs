@@ -4,7 +4,7 @@
 //! are part of it, so a restore resumes at the exact master clock. A
 //! borrowing envelope for encode, an owning one for decode.
 
-use common_nintendo_snes::Snes;
+use emu198x_common_nintendo_snes::Snes;
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
 use serde::{Deserialize, Serialize};
 
@@ -105,7 +105,7 @@ pub(crate) fn decode(runtime: &mut SnesRuntime, bytes: &[u8]) -> Result<(), Mach
             .map_err(invalid_decode)?;
         let expected = ipl
             .as_ref()
-            .unwrap_or(&common_nintendo_snes::ipl::CLEAN_ROOM);
+            .unwrap_or(&emu198x_common_nintendo_snes::ipl::CLEAN_ROOM);
         if machine.apu.ipl.as_slice() != expected {
             return Err(invalid_decode("envelope IPL does not match machine IPL"));
         }

@@ -52,7 +52,7 @@ fn empty_restore_clears_the_cartridge_cache() {
 
 #[test]
 fn supplying_the_builtin_program_does_not_claim_original_firmware() {
-    let rom = common_nintendo_snes::ipl::CLEAN_ROOM;
+    let rom = emu198x_common_nintendo_snes::ipl::CLEAN_ROOM;
     let mut set = FirmwareSet::new();
     set.push(FirmwareImage::new("snes-ipl", &rom));
     let mut r = SnesRuntime::from_firmware(Model::SnesNtsc, &set).expect("firmware");

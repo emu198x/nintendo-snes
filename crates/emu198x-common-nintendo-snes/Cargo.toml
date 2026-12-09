@@ -1,9 +1,11 @@
 [package]
-name = "common-nintendo-snes"
+name = "emu198x-common-nintendo-snes"
 description = "Super NES / Super Famicom: the 5A22's 65C816, DMA/HDMA and I/O, the S-PPU pair, the S-SMP sound module and the cartridge boards, on the master clock"
 edition.workspace = true
-version.workspace = true
-publish = false
+# Published, and versioned on its own, since 2026-12-09, when its family
+# moved to its own repository
+# (decisions/workspace-shape.md, § Amendment 2026-11-02).
+version = "0.53.3"
 license.workspace = true
 repository.workspace = true
 

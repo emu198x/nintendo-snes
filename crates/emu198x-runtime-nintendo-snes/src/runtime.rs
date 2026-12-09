@@ -9,7 +9,7 @@
 //! rows, or 480 while the PPU runs an interlaced frame.
 
 use crate::machine::SnesMachine as Snes;
-use common_nintendo_snes::{AUDIO_SAMPLE_RATE, ipl};
+use emu198x_common_nintendo_snes::{AUDIO_SAMPLE_RATE, ipl};
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FramePacket, HostIo, MachineCore, MachineError,
     MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind, RunResult,

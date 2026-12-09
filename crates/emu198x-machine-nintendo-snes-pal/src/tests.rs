@@ -1,5 +1,5 @@
 use super::*;
-use common_nintendo_snes::{Buttons, Cartridge, Map, Region, Snes as Raw};
+use emu198x_common_nintendo_snes::{Buttons, Cartridge, Map, Region, Snes as Raw};
 fn machine(video: bool) -> Snes {
     let mut rom = vec![0; 0x8000];
     let mut code = vec![0xa9, 0x42, 0x8d, 0, 2];

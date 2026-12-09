@@ -1,7 +1,7 @@
 //! Super NES profile catalogue.
 
 use crate::SnesRuntime;
-use common_nintendo_snes::{NTSC_MASTER_HZ, PAL_MASTER_HZ, ipl};
+use emu198x_common_nintendo_snes::{NTSC_MASTER_HZ, PAL_MASTER_HZ, ipl};
 use emu198x_shell::{
     CapabilitySet, ClockDesc, ClockRate, Family, FirmwareRequirement, MachineId, MachineProfile,
     MediaKind, MediaSlot, ProfileId, Region, WritebackPolicy, known_capability,
@@ -83,10 +83,10 @@ impl Model {
     }
 
     #[must_use]
-    pub const fn machine_region(self) -> common_nintendo_snes::Region {
+    pub const fn machine_region(self) -> emu198x_common_nintendo_snes::Region {
         match self {
-            Self::SnesPal => common_nintendo_snes::Region::Pal,
-            Self::SnesNtsc | Self::SuperFamicom => common_nintendo_snes::Region::Ntsc,
+            Self::SnesPal => emu198x_common_nintendo_snes::Region::Pal,
+            Self::SnesNtsc | Self::SuperFamicom => emu198x_common_nintendo_snes::Region::Ntsc,
         }
     }
 

@@ -10,7 +10,7 @@ mod queries;
 mod runtime;
 mod snapshot;
 
-pub use common_nintendo_snes::{Buttons, Cartridge, Region, Snes};
+pub use emu198x_common_nintendo_snes::{Buttons, Cartridge, Region, Snes};
 pub use profiles::{Model, blank, profile_for, profiles, with_cartridge};
 pub use queries::SnesSessionQueryProvider;
 pub use runtime::SnesRuntime;

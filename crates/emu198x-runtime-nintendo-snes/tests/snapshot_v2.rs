@@ -4,8 +4,8 @@
     reason = "The shared fixture also exposes guest counters for runtime tests."
 )]
 mod common;
+use emu198x_runtime_nintendo_snes::{Model, SnesRuntime};
 use emu198x_shell::{FamilyRuntime, FirmwareImage, FirmwareSet, MachineCore, ResetKind};
-use runtime_nintendo_snes::{Model, SnesRuntime};
 
 #[test]
 fn every_profile_retains_blank_and_loaded_firmware_across_restore_and_reset() {
@@ -50,5 +50,5 @@ fn every_profile_retains_blank_and_loaded_firmware_across_restore_and_reset() {
     }
 }
 fn common_ipl() -> [u8; 64] {
-    common_nintendo_snes::ipl::CLEAN_ROOM
+    emu198x_common_nintendo_snes::ipl::CLEAN_ROOM
 }

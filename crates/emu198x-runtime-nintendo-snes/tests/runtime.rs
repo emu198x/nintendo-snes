@@ -3,12 +3,14 @@
 
 mod common;
 
+use emu198x_runtime_nintendo_snes::{
+    Model, SnesRuntime, SnesSessionQueryProvider, blank, with_cartridge,
+};
 use emu198x_shell::{
     FirmwareImage, FirmwareSet, HeadlessSession, HostIo, InputEvent, MachineCore, MachineError,
     MachineTime, MediaImage, MediaKind, MediaSet, NullAudioSink, NullFrameSink, NullTraceSink,
     ResetKind, SessionQueryProvider,
 };
-use runtime_nintendo_snes::{Model, SnesRuntime, SnesSessionQueryProvider, blank, with_cartridge};
 
 fn run_to(runtime: &mut SnesRuntime, target: u64, input: &[InputEvent]) {
     runtime
@@ -198,7 +200,7 @@ fn media_goes_into_the_cartridge_slot_only() {
 
 #[test]
 fn the_header_names_the_model_a_cartridge_wants() {
-    use runtime_nintendo_snes::cartridge::destination;
+    use emu198x_runtime_nintendo_snes::cartridge::destination;
     assert_eq!(destination(&common::headed_cartridge(2)), Some((2, true)));
     let (code, pal) = destination(&common::headed_cartridge(0)).expect("header");
     assert_eq!(Model::for_destination(code, pal), Model::SuperFamicom);

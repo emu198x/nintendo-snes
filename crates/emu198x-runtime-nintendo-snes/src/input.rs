@@ -6,7 +6,7 @@
 //! Y west, X north.
 
 use crate::SnesMachine as Snes;
-use common_nintendo_snes::Buttons;
+use emu198x_common_nintendo_snes::Buttons;
 use emu198x_shell::InputEvent;
 
 /// Apply one host input event to the machine's pads. Button events name a
@@ -53,7 +53,7 @@ fn button<'a>(buttons: &'a mut Buttons, name: &str) -> Option<&'a mut bool> {
 mod tests {
     use super::apply_input_event;
     use crate::{Model, SnesMachine as Snes};
-    use common_nintendo_snes::{Buttons, Cartridge, Map};
+    use emu198x_common_nintendo_snes::{Buttons, Cartridge, Map};
     use emu198x_shell::InputEvent;
 
     fn machine() -> Snes {

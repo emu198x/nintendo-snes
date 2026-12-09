@@ -28,7 +28,7 @@ fn decode_rejects_another_models_snapshot() {
 fn forged_region_or_short_ipl_is_rejected_without_mutating_the_runtime() {
     use super::SnesSnapshotRefV2;
     use crate::with_cartridge;
-    use common_nintendo_snes::{Cartridge, Map, Region, Snes};
+    use emu198x_common_nintendo_snes::{Cartridge, Map, Region, Snes};
     let mut runtime = with_cartridge(Model::SnesNtsc, crate::test_cartridge::cartridge());
     assert!(runtime.machine().is_some());
     let before = runtime.snapshot().expect("before");

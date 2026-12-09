@@ -1,25 +1,27 @@
 //! Closed dispatch between the implemented NTSC and PAL owners.
 use crate::Model;
-use common_nintendo_snes::{Apu, Buttons, Cartridge, Pad, Snes};
+use emu198x_common_nintendo_snes::{Apu, Buttons, Cartridge, Pad, Snes};
 #[derive(Clone, Debug)]
 pub enum SnesMachine {
-    Ntsc(machine_nintendo_snes_ntsc::Snes),
-    Pal(machine_nintendo_snes_pal::Snes),
+    Ntsc(emu198x_machine_nintendo_snes_ntsc::Snes),
+    Pal(emu198x_machine_nintendo_snes_pal::Snes),
 }
 impl SnesMachine {
     pub(crate) fn new(model: Model, cart: Cartridge, ipl: Option<[u8; 64]>) -> Self {
         match model {
-            Model::SnesPal => Self::Pal(machine_nintendo_snes_pal::Snes::new(cart, ipl)),
+            Model::SnesPal => Self::Pal(emu198x_machine_nintendo_snes_pal::Snes::new(cart, ipl)),
             Model::SnesNtsc | Model::SuperFamicom => {
-                Self::Ntsc(machine_nintendo_snes_ntsc::Snes::new(cart, ipl))
+                Self::Ntsc(emu198x_machine_nintendo_snes_ntsc::Snes::new(cart, ipl))
             }
         }
     }
     pub(crate) fn from_state(model: Model, state: Snes) -> Result<Self, String> {
         Ok(match model {
-            Model::SnesPal => Self::Pal(machine_nintendo_snes_pal::Snes::from_state(state)?),
+            Model::SnesPal => {
+                Self::Pal(emu198x_machine_nintendo_snes_pal::Snes::from_state(state)?)
+            }
             Model::SnesNtsc | Model::SuperFamicom => {
-                Self::Ntsc(machine_nintendo_snes_ntsc::Snes::from_state(state)?)
+                Self::Ntsc(emu198x_machine_nintendo_snes_ntsc::Snes::from_state(state)?)
             }
         })
     }
