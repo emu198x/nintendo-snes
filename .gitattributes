@@ -1,0 +1,3 @@
+# Carried from emu198x/emu198x's .gitattributes with these paths.
+/test-data/nintendo-snes/board-v1/*.state binary
+/test-data/nintendo-snes/board-v1/*.output binary
