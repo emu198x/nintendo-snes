@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-runtime-nintendo-snes"
-version = "0.53.3"
+version = "0.54.0"
 dependencies = [
  "emu198x-common-nintendo-snes",
  "emu198x-machine-nintendo-snes-ntsc",

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.0](https://github.com/emu198x/nintendo-snes/compare/emu198x-runtime-nintendo-snes-v0.53.3...emu198x-runtime-nintendo-snes-v0.54.0) - 2026-12-22
+
+### Added
+
+- [**breaking**] recognise ROMs by checksum and move to shell 0.45
+
 ### Changed
 
 - First release under the `emu198x-runtime-nintendo-snes` name. Until now the crate was
