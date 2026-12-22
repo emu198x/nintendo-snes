@@ -196,7 +196,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "emu198x-common-nintendo-snes"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-nintendo-s-ppu",
  "emu198x-sony-s-dsp",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-nintendo-snes-ntsc"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-nintendo-snes",
  "postcard",
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-machine-nintendo-snes-pal"
-version = "0.53.3"
+version = "0.53.4"
 dependencies = [
  "emu198x-common-nintendo-snes",
  "postcard",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "emu198x-runtime-nintendo-snes"
-version = "0.54.0"
+version = "0.54.1"
 dependencies = [
  "emu198x-common-nintendo-snes",
  "emu198x-machine-nintendo-snes-ntsc",
