@@ -2,6 +2,7 @@
 
 pub mod cartridge;
 mod debug;
+mod known_firmware;
 mod machine;
 pub use machine::SnesMachine;
 mod input;
