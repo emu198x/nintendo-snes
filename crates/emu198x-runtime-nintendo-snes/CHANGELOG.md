@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.54.2](https://github.com/emu198x/nintendo-snes/compare/emu198x-runtime-nintendo-snes-v0.54.1...emu198x-runtime-nintendo-snes-v0.54.2) - 2026-12-23
+
+### Added
+
+- add the MultiPlayer 5, for up to five players
+
 ## [0.54.1](https://github.com/emu198x/nintendo-snes/compare/emu198x-runtime-nintendo-snes-v0.54.0...emu198x-runtime-nintendo-snes-v0.54.1) - 2026-12-22
 
 ### Fixed
