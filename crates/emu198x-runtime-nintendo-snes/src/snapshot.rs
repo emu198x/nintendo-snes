@@ -4,7 +4,7 @@
 //! are part of it, so a restore resumes at the exact master clock. A
 //! borrowing envelope for encode, an owning one for decode.
 
-use emu198x_common_nintendo_snes::Snes;
+use emu198x_common_nintendo_snes::{InputDevices, MultiPlayer5, Snes};
 use emu198x_shell::{MachineCore, MachineError, MachineTime};
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +13,10 @@ use crate::runtime::SnesRuntime;
 /// V2 retains the IPL even without a cartridge. V1 can be recovered exactly
 /// only when its machine carries the firmware bytes.
 const SNAPSHOT_VERSION: u16 = 2;
+
+/// V3 is V2 followed by the MultiPlayer 5. It is written only while one is
+/// plugged in, so every other save stays readable by older releases.
+const MULTIPLAYER5_VERSION: u16 = 3;
 
 #[derive(Serialize)]
 struct SnesSnapshotRefV2<'a> {
@@ -41,14 +45,31 @@ struct SnesSnapshotV1 {
 }
 
 pub(crate) fn encode(runtime: &SnesRuntime) -> Result<Vec<u8>, MachineError> {
+    let adapter = match runtime.input_devices() {
+        InputDevices::Controllers => None,
+        InputDevices::MultiPlayer5 => Some(
+            runtime
+                .machine()
+                .and_then(|m| m.multiplayer5.clone())
+                .unwrap_or_default(),
+        ),
+    };
     let snapshot = SnesSnapshotRefV2 {
-        version: SNAPSHOT_VERSION,
+        version: if adapter.is_some() {
+            MULTIPLAYER5_VERSION
+        } else {
+            SNAPSHOT_VERSION
+        },
         time: runtime.time().get(),
         model_id: runtime.model_id(),
         ipl: runtime.snapshot_ipl(),
         machine: runtime.machine().map(|m| m.state()),
     };
-    postcard::to_allocvec(&snapshot).map_err(invalid_decode)
+    let mut bytes = postcard::to_allocvec(&snapshot).map_err(invalid_decode)?;
+    if let Some(adapter) = adapter {
+        bytes = postcard::to_extend(&adapter, bytes).map_err(invalid_decode)?;
+    }
+    Ok(bytes)
 }
 
 fn invalid_decode(reason: impl std::fmt::Display) -> MachineError {
@@ -59,7 +80,7 @@ fn invalid_decode(reason: impl std::fmt::Display) -> MachineError {
 
 pub(crate) fn decode(runtime: &mut SnesRuntime, bytes: &[u8]) -> Result<(), MachineError> {
     let (version, _) = postcard::take_from_bytes::<u16>(bytes).map_err(invalid_decode)?;
-    let (time, model_id, machine, ipl) = match version {
+    let (time, model_id, mut machine, ipl, adapter) = match version {
         1 => {
             let saved: SnesSnapshotV1 = postcard::from_bytes(bytes).map_err(invalid_decode)?;
             debug_assert_eq!(saved.version, 1);
@@ -69,17 +90,28 @@ pub(crate) fn decode(runtime: &mut SnesRuntime, bytes: &[u8]) -> Result<(), Mach
                 ));
             };
             let ipl = machine.apu.ipl.clone();
-            (saved.time, saved.model_id, Some(machine), Some(ipl))
+            (saved.time, saved.model_id, Some(machine), Some(ipl), None)
         }
-        SNAPSHOT_VERSION => {
-            let saved: SnesSnapshotV2 = postcard::from_bytes(bytes).map_err(invalid_decode)?;
-            debug_assert_eq!(saved.version, SNAPSHOT_VERSION);
-            (saved.time, saved.model_id, saved.machine, saved.ipl)
+        SNAPSHOT_VERSION | MULTIPLAYER5_VERSION => {
+            let (saved, rest) =
+                postcard::take_from_bytes::<SnesSnapshotV2>(bytes).map_err(invalid_decode)?;
+            debug_assert_eq!(saved.version, version);
+            let adapter = (version == MULTIPLAYER5_VERSION)
+                .then(|| postcard::from_bytes::<MultiPlayer5>(rest))
+                .transpose()
+                .map_err(invalid_decode)?;
+            (
+                saved.time,
+                saved.model_id,
+                saved.machine,
+                saved.ipl,
+                adapter,
+            )
         }
         _ => {
             return Err(MachineError::InvalidSnapshot {
                 reason: format!(
-                    "unsupported snapshot version {version}; expected 1 or {SNAPSHOT_VERSION}"
+                    "unsupported snapshot version {version}; expected 1 to {MULTIPLAYER5_VERSION}"
                 ),
             });
         }
@@ -110,6 +142,13 @@ pub(crate) fn decode(runtime: &mut SnesRuntime, bytes: &[u8]) -> Result<(), Mach
             return Err(invalid_decode("envelope IPL does not match machine IPL"));
         }
     }
+    let devices = match adapter {
+        Some(_) => InputDevices::MultiPlayer5,
+        None => InputDevices::Controllers,
+    };
+    if let Some(machine) = &mut machine {
+        machine.multiplayer5 = adapter;
+    }
     let machine = machine
         .map(|state| crate::SnesMachine::from_state(runtime.model(), state))
         .transpose()
@@ -117,6 +156,7 @@ pub(crate) fn decode(runtime: &mut SnesRuntime, bytes: &[u8]) -> Result<(), Mach
     // Everything above is fallible; installation is atomic after validation.
     runtime.set_time(MachineTime::new(time));
     runtime.set_machine(machine);
+    runtime.set_input_devices(devices);
     runtime.set_snapshot_ipl(ipl);
     Ok(())
 }

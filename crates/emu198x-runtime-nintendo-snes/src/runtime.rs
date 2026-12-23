@@ -9,7 +9,7 @@
 //! rows, or 480 while the PPU runs an interlaced frame.
 
 use crate::machine::SnesMachine as Snes;
-use emu198x_common_nintendo_snes::{AUDIO_SAMPLE_RATE, ipl};
+use emu198x_common_nintendo_snes::{AUDIO_SAMPLE_RATE, InputDevices, ipl};
 use emu198x_shell::{
     AudioPacket, CapabilitySet, ControlCommand, FramePacket, HostIo, MachineCore, MachineError,
     MachineProfile, MachineTime, MediaKind, MediaSet, PixelFormat, ResetKind, RunResult,
@@ -32,6 +32,7 @@ pub struct SnesRuntime {
     pub(crate) machine: Option<Snes>,
     cart_image: Option<Vec<u8>>,
     ipl: Option<[u8; 64]>,
+    input_devices: InputDevices,
     pub(crate) time: MachineTime,
     rgba_framebuffer: Vec<u8>,
     rgba_height: u32,
@@ -48,6 +49,7 @@ impl SnesRuntime {
             machine: None,
             cart_image: None,
             ipl: None,
+            input_devices: InputDevices::default(),
             time: MachineTime::default(),
             rgba_framebuffer: Vec::new(),
             rgba_height: 0,
@@ -61,6 +63,22 @@ impl SnesRuntime {
         // A refused image leaves the runtime blank; `load_media` reports it.
         let _ = runtime.insert_cartridge(image);
         runtime
+    }
+
+    /// What is plugged into the controller ports.
+    #[must_use]
+    pub fn input_devices(&self) -> InputDevices {
+        self.input_devices
+    }
+
+    /// Plug in two pads, or a pad and a MultiPlayer 5 in port 2. The choice
+    /// survives cartridge changes, resets and model switches; restoring a
+    /// snapshot replaces it with what the snapshot had.
+    pub fn set_input_devices(&mut self, devices: InputDevices) {
+        self.input_devices = devices;
+        if let Some(machine) = self.machine.as_mut() {
+            machine.set_input_devices(devices);
+        }
     }
 
     #[must_use]
@@ -159,7 +177,9 @@ impl SnesRuntime {
         if let Some(previous) = self.machine.as_ref().filter(|m| m.cart.rom() == image) {
             cart.load_ram(previous.cart.ram());
         }
-        self.machine = Some(Snes::new(self.model, cart, self.ipl));
+        let mut machine = Snes::new(self.model, cart, self.ipl);
+        machine.set_input_devices(self.input_devices);
+        self.machine = Some(machine);
         self.time = MachineTime::default();
         self.update_rgba_framebuffer();
     }
@@ -255,6 +275,7 @@ impl emu198x_shell::FamilyRuntime for SnesRuntime {
         if replacement.ipl.is_none() {
             replacement.ipl = self.ipl;
         }
+        replacement.set_input_devices(self.input_devices);
         if let Some(image) = &self.cart_image {
             replacement.insert_cartridge(image.clone())?;
             if let (Some(previous), Some(next)) =

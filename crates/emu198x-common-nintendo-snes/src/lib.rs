@@ -58,13 +58,14 @@
 //! # Not yet modelled
 //!
 //! Coprocessor cartridges (DSP-1, SuperFX, SA-1 and the rest), the
-//! multitap and the mouse, the 5A22 version 1 timing differences, and the
+//! mouse, the 5A22 version 1 timing differences, and the
 //! open-bus behaviour of the HDMA "unknown" byte beyond its register.
 
 pub mod apu;
 pub mod cart;
 pub mod dma;
 pub mod ipl;
+pub mod multiplayer5;
 pub mod owner;
 pub mod pad;
 
@@ -74,6 +75,7 @@ use serde::{Deserialize, Serialize};
 
 pub use apu::Apu;
 pub use cart::{Cartridge, CartridgeError, Map};
+pub use multiplayer5::{InputDevices, MultiPlayer5};
 pub use pad::{Buttons, Pad};
 
 /// The NTSC master clock, rounded: six times the 3.579545 MHz colour
@@ -333,6 +335,11 @@ pub struct Snes {
     pub apu: Apu,
     pub cart: Cartridge,
     pub pads: [Pad; 2],
+    /// The adapter in port 2, if one is plugged in. It is left out of this
+    /// type's own serialisation, whose layout existing saves depend on; a
+    /// host that saves one keeps it alongside.
+    #[serde(skip)]
+    pub multiplayer5: Option<MultiPlayer5>,
     region: Region,
     wram: Vec<u8>,
     /// The CPU's memory data register: the open-bus value.
@@ -375,6 +382,7 @@ impl Snes {
             apu: Apu::new(ipl.unwrap_or(ipl::CLEAN_ROOM)),
             cart,
             pads: [Pad::new(true), Pad::new(true)],
+            multiplayer5: None,
             region,
             wram: vec![0; 0x2_0000],
             mdr: 0,
@@ -493,9 +501,46 @@ impl Snes {
         out
     }
 
-    /// Set a pad's buttons; `port` is 0 or 1.
+    /// What is plugged into the controller ports.
+    #[must_use]
+    pub fn input_devices(&self) -> InputDevices {
+        match self.multiplayer5 {
+            Some(_) => InputDevices::MultiPlayer5,
+            None => InputDevices::Controllers,
+        }
+    }
+
+    /// Plug in two pads, or a pad and a MultiPlayer 5 in port 2. An adapter
+    /// already there keeps its state.
+    pub fn set_input_devices(&mut self, devices: InputDevices) {
+        match devices {
+            InputDevices::Controllers => self.multiplayer5 = None,
+            InputDevices::MultiPlayer5 => {
+                self.multiplayer5.get_or_insert_default();
+                self.set_pad_latches();
+            }
+        }
+    }
+
+    /// A pad's buttons. `port` is 0 or 1, or 2 to 4 for connectors 3 to 5 of
+    /// a MultiPlayer 5; `None` when nothing is there.
+    #[must_use]
+    pub fn buttons(&self, port: usize) -> Option<Buttons> {
+        let pads = self.pads.iter();
+        pads.chain(self.multiplayer5.iter().flat_map(|adapter| &adapter.pads))
+            .nth(port)
+            .map(|pad| pad.buttons)
+    }
+
+    /// Set a pad's buttons, numbered as for [`Self::buttons`]. A port with
+    /// nothing in it ignores them.
     pub fn set_buttons(&mut self, port: usize, buttons: Buttons) {
-        if let Some(pad) = self.pads.get_mut(port) {
+        let pads = self.pads.iter_mut();
+        let adapter = self.multiplayer5.iter_mut();
+        if let Some(pad) = pads
+            .chain(adapter.flat_map(|adapter| &mut adapter.pads))
+            .nth(port)
+        {
             pad.buttons = buttons;
         }
     }
@@ -1279,6 +1324,19 @@ impl Snes {
         for pad in &mut self.pads {
             pad.latch(level);
         }
+        if let Some(adapter) = &mut self.multiplayer5 {
+            adapter.latch(level);
+        }
+    }
+
+    /// Clock port 2's data lines, through the adapter if there is one.
+    fn port_2_data(&mut self) -> u8 {
+        let latched = self.status.auto_joypad_latch || self.status.cpu_latch;
+        let first_pair = self.io.pio & 0x80 != 0;
+        match &mut self.multiplayer5 {
+            Some(adapter) => adapter.data(&mut self.pads[1], latched, first_pair),
+            None => self.pads[1].data(),
+        }
     }
 
     /// Called every 128 master clocks: ares's `joypadEdge`.
@@ -1313,7 +1371,7 @@ impl Snes {
         }
         if counter >= 2 {
             if counter & 1 == 0 {
-                self.status.auto_joypad_port = [self.pads[0].data(), self.pads[1].data()];
+                self.status.auto_joypad_port = [self.pads[0].data(), self.port_2_data()];
             } else {
                 let [p1, p2] = self.status.auto_joypad_port;
                 self.io.joy[0] = self.io.joy[0] << 1 | u16::from(p1 & 1);
@@ -1420,7 +1478,7 @@ impl Snes {
         let data = self.mdr;
         match address {
             0x4016 => data & 0xFC | self.pads[0].data() & 3,
-            0x4017 => data & 0xE0 | 0x1C | self.pads[1].data() & 3,
+            0x4017 => data & 0xE0 | 0x1C | self.port_2_data() & 3,
             // Version 2 of the 5A22 in the low nibble.
             0x4210 => data & 0x70 | u8::from(self.rdnmi()) << 7 | 0x02,
             0x4211 => data & 0x7F | u8::from(self.timeup()) << 7,
