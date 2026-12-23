@@ -78,8 +78,8 @@ impl Pad {
         self.counter = 0;
     }
 
-    /// Clock the data line: bit 0 is the pad's data, bit 1 the second data
-    /// line a multitap would use. An empty port reads 0.
+    /// Clock the data line: bit 0 is the pad's data. A pad does not drive
+    /// the second data line, bit 1. An empty port reads 0.
     pub fn data(&mut self) -> u8 {
         if !self.connected {
             return 0;

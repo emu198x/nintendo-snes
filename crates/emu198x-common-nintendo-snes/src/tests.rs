@@ -622,3 +622,104 @@ mod pad {
         assert_eq!(Pad::new(false).data(), 0);
     }
 }
+
+mod multiplayer5 {
+    use super::*;
+    use crate::{Buttons, InputDevices};
+
+    const LSR_A: u8 = 0x4A;
+    const ROL_DP: u8 = 0x26;
+    const DEX: u8 = 0xCA;
+    const AND_IMM: u8 = 0x29;
+    const BEQ: u8 = 0xF0;
+
+    /// Look for the adapter and read five pads in the order Nintendo's BIOS
+    /// does: the second data line latched (`$10`) and released (`$11`), then
+    /// pads 1 to 3 from auto-read and 4 and 5 by hand with `$4201` bit 7 low
+    /// (`$20` on, low byte first). `$30` turns 1 at the end.
+    fn program() -> Vec<u8> {
+        let mut a = Asm::new(0x8000);
+        for (latch, result) in [(1, 0x10), (0, 0x11)] {
+            a.lda_imm(latch).sta_abs(0x4016).ldx_imm(8);
+            let again = a.here();
+            a.lda_abs(0x4017)
+                .op(&[LSR_A, LSR_A, ROL_DP, result, DEX])
+                .bne(again);
+        }
+        a.lda_imm(1).sta_abs(0x4200);
+        for opcode in [BEQ, 0xD0] {
+            let wait = a.here();
+            a.lda_abs(0x4212).op(&[AND_IMM, 1]).branch(opcode, wait);
+        }
+        for (register, result) in [(0x4218, 0x20), (0x421A, 0x22), (0x421E, 0x24)] {
+            a.lda_abs(register).sta_abs(result);
+            a.lda_abs(register + 1).sta_abs(result + 1);
+        }
+        a.lda_imm(0x7F).sta_abs(0x4201).ldx_imm(16);
+        let again = a.here();
+        a.lda_abs(0x4017)
+            .op(&[LSR_A, ROL_DP, 0x26, ROL_DP, 0x27])
+            .op(&[LSR_A, ROL_DP, 0x28, ROL_DP, 0x29, DEX])
+            .bne(again);
+        a.lda_imm(0xFF).sta_abs(0x4201);
+        // The seventeenth bit: 1 from a pad that is there.
+        a.lda_abs(0x4017).sta_abs(0x0012);
+        a.lda_imm(1).sta_abs(0x0030).halt();
+        a.bytes
+    }
+
+    fn pads() -> [Buttons; 5] {
+        let none = Buttons::default();
+        [
+            Buttons { b: true, ..none },
+            Buttons { y: true, ..none },
+            Buttons { up: true, ..none },
+            Buttons { a: true, ..none },
+            Buttons {
+                b: true,
+                r: true,
+                ..none
+            },
+        ]
+    }
+
+    fn run(devices: InputDevices) -> Snes {
+        let mut snes = machine(lorom(&program(), 0x8000, 0x8000));
+        snes.set_input_devices(devices);
+        for (port, buttons) in pads().into_iter().enumerate() {
+            snes.set_buttons(port, buttons);
+        }
+        run_until(&mut snes, 0x30, 1, 2_000_000);
+        snes
+    }
+
+    fn word(snes: &Snes, address: usize) -> u16 {
+        u16::from_le_bytes([snes.wram()[address], snes.wram()[address + 1]])
+    }
+
+    #[test]
+    fn a_program_finds_the_adapter_and_reads_five_pads() {
+        let snes = run(InputDevices::MultiPlayer5);
+        assert_eq!(snes.wram()[0x10], 0xFF, "latched");
+        assert_ne!(snes.wram()[0x11], 0xFF, "released");
+        for (player, buttons) in pads().into_iter().enumerate() {
+            assert_eq!(
+                word(&snes, 0x20 + player * 2),
+                buttons.word(),
+                "player {}",
+                player + 1
+            );
+        }
+        assert_eq!(snes.wram()[0x12] & 3, 3, "pads 2 and 3 are there");
+    }
+
+    #[test]
+    fn without_the_adapter_the_second_line_is_silent() {
+        let snes = run(InputDevices::Controllers);
+        assert_eq!(snes.wram()[0x10], 0);
+        assert_eq!(word(&snes, 0x20), pads()[0].word());
+        assert_eq!(word(&snes, 0x22), pads()[1].word());
+        assert_eq!(word(&snes, 0x24), 0);
+        assert_eq!(snes.buttons(2), None);
+    }
+}

@@ -10,7 +10,8 @@ use emu198x_common_nintendo_snes::Buttons;
 use emu198x_shell::InputEvent;
 
 /// Apply one host input event to the machine's pads. Button events name a
-/// port, 1 or 2; key events go to port 1.
+/// port, 1 or 2, or 3 to 5 for the other pads on a MultiPlayer 5; key events
+/// go to port 1. A port with nothing in it ignores them.
 pub(crate) fn apply_input_event(machine: &mut Snes, event: &InputEvent) {
     let (port, name, pressed) = match event {
         InputEvent::Button {
@@ -21,10 +22,12 @@ pub(crate) fn apply_input_event(machine: &mut Snes, event: &InputEvent) {
         InputEvent::Key { name, pressed } => (1, name.as_ref(), *pressed),
         _ => return,
     };
-    let Some(index) = usize::from(port).checked_sub(1).filter(|&i| i < 2) else {
+    let Some(index) = usize::from(port).checked_sub(1) else {
         return;
     };
-    let mut buttons = machine.pads[index].buttons;
+    let Some(mut buttons) = machine.buttons(index) else {
+        return;
+    };
     if let Some(button) = button(&mut buttons, name) {
         *button = pressed;
         machine.set_buttons(index, buttons);
@@ -53,7 +56,7 @@ fn button<'a>(buttons: &'a mut Buttons, name: &str) -> Option<&'a mut bool> {
 mod tests {
     use super::apply_input_event;
     use crate::{Model, SnesMachine as Snes};
-    use emu198x_common_nintendo_snes::{Buttons, Cartridge, Map};
+    use emu198x_common_nintendo_snes::{Buttons, Cartridge, InputDevices, Map};
     use emu198x_shell::InputEvent;
 
     fn machine() -> Snes {
@@ -96,6 +99,25 @@ mod tests {
             }
         );
         assert_eq!(snes.pads[0].buttons, Buttons::default());
+    }
+
+    #[test]
+    fn ports_3_to_5_need_a_multiplayer_5() {
+        let mut snes = machine();
+        for port in 3..=5 {
+            apply_input_event(&mut snes, &button(port, "a", true));
+            assert_eq!(snes.buttons(usize::from(port) - 1), None);
+        }
+        snes.set_input_devices(InputDevices::MultiPlayer5);
+        for port in 1..=5 {
+            apply_input_event(&mut snes, &button(port, "a", true));
+            for other in 1..=5 {
+                let held = snes.buttons(other - 1).is_some_and(|pad| pad.a);
+                assert_eq!(held, other <= usize::from(port), "port {port}, pad {other}");
+            }
+        }
+        apply_input_event(&mut snes, &button(6, "a", true));
+        assert_eq!(snes.buttons(5), None);
     }
 
     #[test]

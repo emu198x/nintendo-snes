@@ -1,6 +1,6 @@
 //! Closed dispatch between the implemented NTSC and PAL owners.
 use crate::Model;
-use emu198x_common_nintendo_snes::{Apu, Buttons, Cartridge, Pad, Snes};
+use emu198x_common_nintendo_snes::{Apu, Buttons, Cartridge, InputDevices, Pad, Snes};
 #[derive(Clone, Debug)]
 pub enum SnesMachine {
     Ntsc(emu198x_machine_nintendo_snes_ntsc::Snes),
@@ -77,6 +77,12 @@ impl SnesMachine {
         match self {
             Self::Ntsc(m) => m.set_buttons(port, buttons),
             Self::Pal(m) => m.set_buttons(port, buttons),
+        }
+    }
+    pub fn set_input_devices(&mut self, devices: InputDevices) {
+        match self {
+            Self::Ntsc(m) => m.set_input_devices(devices),
+            Self::Pal(m) => m.set_input_devices(devices),
         }
     }
     pub fn poke(&mut self, address: u32, value: u8) {

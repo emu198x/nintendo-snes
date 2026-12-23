@@ -1,5 +1,5 @@
 //! Fixed regional binding without mutable access to replaceable machine state.
-use crate::{Apu, Buttons, Cartridge, Pad, Region, Snes};
+use crate::{Apu, Buttons, Cartridge, InputDevices, Pad, Region, Snes};
 use std::{marker::PhantomData, ops::Deref};
 /// The immutable machine-owner wiring.
 pub trait Configuration: Clone + std::fmt::Debug {
@@ -50,6 +50,9 @@ impl<C: Configuration> SnesCore<C> {
     }
     pub fn set_buttons(&mut self, port: usize, buttons: Buttons) {
         self.inner.set_buttons(port, buttons)
+    }
+    pub fn set_input_devices(&mut self, devices: InputDevices) {
+        self.inner.set_input_devices(devices)
     }
     pub fn poke(&mut self, address: u32, value: u8) {
         self.inner.poke(address, value)
