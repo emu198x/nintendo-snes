@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.53.6](https://github.com/emu198x/nintendo-snes/compare/emu198x-machine-nintendo-snes-ntsc-v0.53.5...emu198x-machine-nintendo-snes-ntsc-v0.53.6) - 2026-12-28
+
+### Dependencies
+
+- updated the following local packages: emu198x-common-nintendo-snes
+
 ## [0.53.5](https://github.com/emu198x/nintendo-snes/compare/emu198x-machine-nintendo-snes-ntsc-v0.53.4...emu198x-machine-nintendo-snes-ntsc-v0.53.5) - 2026-12-23
 
 ### Dependencies
