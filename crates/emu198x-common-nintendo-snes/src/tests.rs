@@ -471,6 +471,77 @@ fn a_snapshot_resumes_in_lockstep() {
     assert_eq!(snes.cpu.regs, copy.cpu.regs);
 }
 
+/// [`Snes::run_frame`] lets the PPU and the sound module fall behind, and
+/// jumps over clocks in which nothing happens. A program that keeps looking
+/// at both, and moves its interrupts about, must not be able to tell.
+#[test]
+fn whole_frames_match_running_every_clock() {
+    const NMITIMEN: u16 = 0x4200;
+    let handler = 0x8100;
+    // Keep what the status registers and the counters say, then move the
+    // next H and V interrupts.
+    let mut interrupt = Asm::new(handler);
+    for register in [0x4211, 0x4210, 0x2137, 0x213C, 0x213C, 0x213D, 0x213D] {
+        interrupt.lda_abs(register).sta_abs(0x2180);
+    }
+    interrupt
+        .inc_abs(0x0012)
+        .inc_abs(0x0012)
+        .inc_abs(0x0012)
+        .lda_abs(0x0012)
+        .sta_abs(0x4207)
+        .sta_abs(0x4209)
+        .op(&[0x40]); // RTI
+
+    // The sound module counts on one port and echoes on the next:
+    // INC X; MOV $F4,X; MOV A,$F4; MOV $F5,A; BRA back.
+    let mut ipl = [0; 64];
+    ipl[..9].copy_from_slice(&[0x3D, 0xD8, 0xF4, 0xE4, 0xF4, 0xC4, 0xF5, 0x2F, 0xF7]);
+    ipl[62..].copy_from_slice(&0xFFC0_u16.to_le_bytes());
+
+    // NMI, auto-read, and no, H, V or both interrupts.
+    for mode in [0x00, 0x81, 0x91, 0xA1, 0xB1, 0x30] {
+        let mut main = Asm::new(0x8000);
+        main.stz_abs(0x2181)
+            .lda_imm(0x20)
+            .sta_abs(0x2182)
+            .stz_abs(0x2183)
+            .lda_imm(mode)
+            .sta_abs(NMITIMEN)
+            .op(&[0x58]); // CLI
+        let top = main.here();
+        main.inc_abs(0x0011).lda_abs(0x0011);
+        // Brightness and blanking, scroll, screen settings, a sound port,
+        // and the pin that latches the counters.
+        for register in [0x2100, 0x210D, 0x2133, 0x2140, 0x4201] {
+            main.sta_abs(register);
+        }
+        for register in [0x2140, 0x2141, 0x4212, 0x4218] {
+            main.lda_abs(register).sta_abs(0x2180);
+        }
+        main.op(&[0xEA]).bra(top);
+        let mut code = main.bytes.clone();
+        code.resize(0x100, 0);
+        code.extend_from_slice(&interrupt.bytes);
+
+        for region in [Region::Ntsc, Region::Pal] {
+            let mut whole = Snes::new(lorom(&code, handler, handler), region, Some(ipl));
+            let mut ticked = whole.clone();
+            for frame in 0..4 {
+                whole.run_frame();
+                let start = ticked.ppu.frames();
+                while ticked.ppu.frames() == start {
+                    ticked.tick();
+                }
+                assert!(
+                    postcard::to_allocvec(&whole) == postcard::to_allocvec(&ticked),
+                    "{region:?}, NMITIMEN ${mode:02X}: differs after frame {frame}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn frames_have_the_ntsc_and_pal_lengths() {
     let mut a = Asm::new(0x8000);

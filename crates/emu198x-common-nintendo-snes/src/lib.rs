@@ -69,7 +69,7 @@ pub mod multiplayer5;
 pub mod owner;
 pub mod pad;
 
-use emu198x_nintendo_s_ppu::{Region as PpuRegion, SPpu};
+use emu198x_nintendo_s_ppu::{DOT_CLOCKS, Region as PpuRegion, SPpu};
 use emu198x_wdc_65c816::Wdc65c816;
 use serde::{Deserialize, Serialize};
 
@@ -365,6 +365,18 @@ pub struct Snes {
     /// The 32 kHz to 48 kHz resampler: the last input sample and the phase.
     resample_prev: [f32; 2],
     resample_phase: u32,
+    /// Dots the PPU has still to run, always within the current line. Like
+    /// `apu_behind`, this is zero between calls to
+    /// [`run_frame`](Self::run_frame).
+    #[serde(skip)]
+    ppu_behind: u32,
+    /// Ticks the sound module has still to run.
+    #[serde(skip)]
+    apu_behind: u64,
+    /// The master clock up to which [`advance`](Self::advance) has only
+    /// clocks to count; see [`find_quiet`](Self::find_quiet).
+    #[serde(skip)]
+    quiet_until: u64,
 }
 
 impl Snes {
@@ -399,6 +411,9 @@ impl Snes {
             apu_phase: 0,
             resample_prev: [0.0; 2],
             resample_phase: 0,
+            ppu_behind: 0,
+            apu_behind: 0,
+            quiet_until: 0,
         };
         snes.ppu.set_ext_latch(true);
         snes
@@ -457,6 +472,73 @@ impl Snes {
 
     /// Two master clocks.
     pub fn tick(&mut self) {
+        self.step();
+        self.catch_up();
+    }
+
+    /// Run to the end of the current wait if nothing can happen before it,
+    /// or for two master clocks. The PPU and the sound module are left to
+    /// catch up when something could tell.
+    fn run_on(&mut self) {
+        let end = self.mclk + u64::from(self.wait);
+        if end > self.quiet_until {
+            self.step();
+            if self.mclk >= self.quiet_until {
+                self.quiet_until = self.find_quiet();
+            }
+            return;
+        }
+        self.ppu_behind += (end / 4 - self.mclk / 4) as u32;
+        self.apu_behind += u64::from(self.wait) / MCLKS_PER_TICK;
+        self.mclk = end;
+        self.wait = 0;
+        self.segment_end();
+        self.resume();
+    }
+
+    /// The last master clock before [`advance`](Self::advance) could do more
+    /// than count: reach the end of the line, change what an interrupt poll
+    /// sees, or step auto-read. Anything that writes a register the polls
+    /// look at clears the answer.
+    fn find_quiet(&self) -> u64 {
+        let now = self.mclk;
+        let h = self.h();
+        let v = self.ppu.vcounter();
+        let vdisp = self.ppu.vdisp();
+        let (io, status) = (&self.io, &self.status);
+        // The polls look back up to 10 clocks, across the start of a line.
+        if h < 12
+            || status.nmi_hold
+            || status.irq_hold
+            || (status.irq_line && io.irq_enable)
+            || status.nmi_valid != (v >= vdisp)
+        {
+            return now;
+        }
+        let mut end = self.ppu.hperiod();
+        let on_line = io.irq_enable && (!io.virq_enable || v == u32::from(io.vtime));
+        if on_line && !io.hirq_enable {
+            // The condition holds until the line ends.
+            if !status.irq_valid {
+                return now;
+            }
+        } else if status.irq_valid {
+            return now;
+        } else if on_line {
+            let match_at = io.htime() + 10;
+            if match_at > h {
+                end = end.min(match_at);
+            }
+        }
+        let mut until = now + u64::from(end - h) - MCLKS_PER_TICK;
+        if status.auto_joypad_counter < 33 || v == vdisp {
+            until = until.min((now | 127) + 1 - MCLKS_PER_TICK);
+        }
+        until
+    }
+
+    /// Two master clocks, leaving the PPU and the sound module behind.
+    fn step(&mut self) {
         self.advance();
         self.wait -= MCLKS_PER_TICK as u32;
         if self.wait == 0 {
@@ -471,9 +553,35 @@ impl Snes {
         let start = self.ppu.frames();
         let start_mclk = self.mclk;
         while self.ppu.frames() == start {
-            self.tick();
+            self.run_on();
         }
+        self.catch_up();
         self.mclk - start_mclk
+    }
+
+    fn catch_up(&mut self) {
+        self.current_ppu();
+        self.current_apu();
+        self.quiet_until = 0;
+    }
+
+    /// The PPU, brought up to the machine's clock.
+    fn current_ppu(&mut self) -> &mut SPpu {
+        for _ in 0..std::mem::take(&mut self.ppu_behind) {
+            self.ppu.tick();
+        }
+        &mut self.ppu
+    }
+
+    /// The sound module, brought up to the machine's clock.
+    fn current_apu(&mut self) -> &mut Apu {
+        let (num, den) = self.region.apu_ratio();
+        self.apu_phase += std::mem::take(&mut self.apu_behind) * MCLKS_PER_TICK * num;
+        for _ in 0..self.apu_phase / den {
+            self.apu.smp_clock();
+        }
+        self.apu_phase %= den;
+        &mut self.apu
     }
 
     /// The picture: 512 × 480 `0xAARRGGBB` (see the PPU crate).
@@ -586,7 +694,12 @@ impl Snes {
     /// The H counter at master-clock grain: the PPU's dot counter plus the
     /// half-dot the clock is into.
     fn h(&self) -> u32 {
-        self.ppu.hcounter() + (self.mclk & 2) as u32
+        self.ppu_hcounter() + (self.mclk & 2) as u32
+    }
+
+    /// Where the PPU's dot counter would be if it had caught up.
+    fn ppu_hcounter(&self) -> u32 {
+        self.ppu.hcounter() + self.ppu_behind * DOT_CLOCKS
     }
 
     /// The counters `n` master clocks ago.
@@ -601,11 +714,20 @@ impl Snes {
 
     /// Advance the world by two master clocks: the PPU, the interrupt
     /// polls, auto-read and the sound module.
+    ///
+    /// The PPU runs a line's first dot on time, because that is where the
+    /// frame count and the settings for the frame change. Nothing else the
+    /// board looks at moves until the line ends, bar the dot counter.
     fn advance(&mut self) {
         self.mclk += MCLKS_PER_TICK;
         if self.mclk & 3 == 0 {
-            self.ppu.tick();
-            if self.ppu.hcounter() == 0 {
+            let first_dot = self.ppu_hcounter() == 0;
+            self.ppu_behind += 1;
+            let line_over = self.ppu_hcounter() == self.ppu.hperiod();
+            if first_dot || line_over {
+                self.current_ppu();
+            }
+            if line_over {
                 self.scanline();
             }
         }
@@ -616,12 +738,7 @@ impl Snes {
         if self.mclk & 127 == 0 {
             self.joypad_edge();
         }
-        let (num, den) = self.region.apu_ratio();
-        self.apu_phase += MCLKS_PER_TICK * num;
-        while self.apu_phase >= den {
-            self.apu_phase -= den;
-            self.apu.smp_clock();
-        }
+        self.apu_behind += 1;
     }
 
     fn dma_counter(&self) -> u32 {
@@ -1443,8 +1560,11 @@ impl Snes {
     /// A B-bus read: `$21xx`.
     fn b_read(&mut self, address: u8) -> u8 {
         match address {
-            0x00..=0x3F => self.ppu.read(address, self.mdr),
-            0x40..=0x7F => self.apu.to_cpu[usize::from(address & 3)],
+            0x00..=0x3F => {
+                let mdr = self.mdr;
+                self.current_ppu().read(address, mdr)
+            }
+            0x40..=0x7F => self.current_apu().to_cpu[usize::from(address & 3)],
             0x80 => {
                 let data = self.wram[self.io.wram_address as usize];
                 self.io.wram_address = (self.io.wram_address + 1) & 0x1_FFFF;
@@ -1457,8 +1577,11 @@ impl Snes {
     /// A B-bus write.
     fn b_write(&mut self, address: u8, data: u8) {
         match address {
-            0x00..=0x3F => self.ppu.write(address, data),
-            0x40..=0x7F => self.apu.from_cpu[usize::from(address & 3)] = data,
+            0x00..=0x3F => {
+                self.quiet_until = 0;
+                self.current_ppu().write(address, data);
+            }
+            0x40..=0x7F => self.current_apu().from_cpu[usize::from(address & 3)] = data,
             0x80 => {
                 self.wram[self.io.wram_address as usize] = data;
                 self.io.wram_address = (self.io.wram_address + 1) & 0x1_FFFF;
@@ -1507,6 +1630,7 @@ impl Snes {
     }
 
     fn write_cpu_register(&mut self, address: u16, data: u8) {
+        self.quiet_until = 0;
         match address {
             0x4016 => {
                 // Bit 0 latches both ports.
@@ -1524,7 +1648,7 @@ impl Snes {
                 self.nmitimen_update(data);
             }
             0x4201 => {
-                self.ppu.set_ext_latch(data & 0x80 != 0);
+                self.current_ppu().set_ext_latch(data & 0x80 != 0);
                 self.io.pio = data;
             }
             0x4202 => self.io.wrmpya = data,
