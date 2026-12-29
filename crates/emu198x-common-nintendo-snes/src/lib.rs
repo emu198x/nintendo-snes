@@ -567,9 +567,7 @@ impl Snes {
 
     /// The PPU, brought up to the machine's clock.
     fn current_ppu(&mut self) -> &mut SPpu {
-        for _ in 0..std::mem::take(&mut self.ppu_behind) {
-            self.ppu.tick();
-        }
+        self.ppu.run(std::mem::take(&mut self.ppu_behind));
         &mut self.ppu
     }
 
